@@ -1,0 +1,235 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-page: #f2f6f7;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f7fafb;
+  --bg-sidebar: #ffffff;
+  --border-color: #e4ecef;
+  --border-strong: #d0dfe4;
+  --text-primary: #142a30;
+  --text-secondary: #5c757d;
+  --text-muted: #849ca3;
+
+  --brand-primary: #0f7f89;
+  --brand-primary-dark: #0a5860;
+  --brand-primary-light: #e7f4f5;
+  --brand-accent: #14a6a6;
+
+  --hero-from: #0a545c;
+  --hero-via: #0e7680;
+  --hero-to: #15989e;
+}
+
+.dark {
+  --bg-page: #0b1619;
+  --bg-surface: #112126;
+  --bg-subtle: #162a30;
+  --bg-sidebar: #0e1c20;
+  --border-color: #1f3940;
+  --border-strong: #2b4d56;
+  --text-primary: #eaf4f6;
+  --text-secondary: #9bb6bd;
+  --text-muted: #6e8d95;
+
+  --brand-primary: #1ca6b0;
+  --brand-primary-dark: #0e7680;
+  --brand-primary-light: rgba(28, 166, 176, 0.14);
+  --brand-accent: #2dd4bf;
+
+  --hero-from: #083b41;
+  --hero-via: #0c5d66;
+  --hero-to: #107b82;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+  direction: rtl;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Surface helpers matching reference image */
+.clinic-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+  box-shadow: 0 2px 10px -4px rgba(10, 60, 68, 0.06);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.clinic-card-hover:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 10px 24px -10px rgba(10, 90, 98, 0.16);
+  transform: translateY(-1px);
+}
+
+.hero-banner {
+  background: radial-gradient(circle at 20% 20%, rgba(45, 212, 191, 0.22), transparent 45%),
+              radial-gradient(circle at 80% 80%, rgba(255, 255, 255, 0.10), transparent 40%),
+              linear-gradient(115deg, var(--hero-from) 0%, var(--hero-via) 55%, var(--hero-to) 100%);
+  box-shadow: 0 14px 32px -12px rgba(10, 84, 92, 0.35);
+}
+
+.hero-stat-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.10) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 1.15rem;
+}
+
+.clinic-input {
+  width: 100%;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.clinic-input:focus {
+  border-color: var(--brand-primary);
+  background-color: var(--bg-surface);
+  box-shadow: 0 0 0 3px rgba(15, 127, 137, 0.12);
+}
+
+.clinic-input::placeholder {
+  color: var(--text-muted);
+}
+
+.clinic-label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin-bottom: 0.35rem;
+}
+
+.clinic-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: linear-gradient(135deg, #0d6f78 0%, #14969e 100%);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.88rem;
+  padding: 0.62rem 1.15rem;
+  border-radius: 0.75rem;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 6px 16px -6px rgba(15, 127, 137, 0.5);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.clinic-btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 20px -6px rgba(15, 127, 137, 0.6);
+}
+
+.clinic-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.clinic-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  font-weight: 600;
+  font-size: 0.88rem;
+  padding: 0.6rem 1.05rem;
+  border-radius: 0.75rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.clinic-btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-strong);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(92, 117, 125, 0.25);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(92, 117, 125, 0.45);
+}
+
+/* Print Styles for Prescriptions, Receipts, and Reports */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  @page {
+    margin: 12mm;
+  }
+}
+
+.print-only {
+  display: none;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.25s ease-out both;
+}

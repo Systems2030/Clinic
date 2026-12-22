@@ -1,0 +1,36 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isImageOrPdf() {
+      return request.resource.contentType.matches('image/.*')
+        || request.resource.contentType == 'application/pdf';
+    }
+
+    function isValidSize() {
+      return request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    // Patient avatars
+    match /patients/{patientId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isImageOrPdf() && isValidSize();
+    }
+
+    // Clinic branding (logo, doctor avatars)
+    match /clinic/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSignedIn() && isImageOrPdf() && isValidSize();
+    }
+
+    // Medical attachments
+    match /medical/{patientId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isImageOrPdf() && isValidSize();
+    }
+  }
+}

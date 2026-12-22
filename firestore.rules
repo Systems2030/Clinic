@@ -1,0 +1,143 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isActive() {
+      return hasUserDoc() && getUserDoc().data.active != false;
+    }
+
+    function role() {
+      return hasUserDoc() ? getUserDoc().data.role : '';
+    }
+
+    function isAdmin() {
+      return isActive() && role() == 'admin';
+    }
+
+    function isDoctor() {
+      return isActive() && role() == 'doctor';
+    }
+
+    function isReceptionist() {
+      return isActive() && role() == 'receptionist';
+    }
+
+    function canViewMedical() {
+      return isAdmin()
+        || isDoctor()
+        || (isReceptionist() && getUserDoc().data.permissions.viewMedicalRecords == true);
+    }
+
+    function canManageFinance() {
+      return isAdmin()
+        || isReceptionist()
+        || (isDoctor() && getUserDoc().data.permissions.manageFinance == true);
+    }
+
+    // Users collection
+    match /users/{userId} {
+      // Any signed-in user can read their own profile; admins can read all
+      // Doctors/receptionists can read active doctors list for appointment booking
+      allow read: if isSignedIn() && (
+        request.auth.uid == userId
+        || isAdmin()
+        || (isActive() && resource.data.role == 'doctor')
+      );
+
+      // Users can create their own profile on first sign-up as receptionist (or admin if bootstrapped)
+      // Admins can create/manage any user profile
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.role in ['admin', 'doctor', 'receptionist']
+      );
+
+      // Users can update limited self fields (displayName, phone, photoURL, lastLoginAt)
+      // Admins can update any field including role, active, permissions
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.active == resource.data.active
+        && request.resource.data.permissions == resource.data.permissions
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Patients collection
+    match /patients/{patientId} {
+      allow read: if isActive();
+      allow create: if isActive() && (isAdmin() || isDoctor() || isReceptionist());
+      allow update: if isActive() && (isAdmin() || isDoctor() || isReceptionist());
+      allow delete: if isAdmin();
+    }
+
+    // Appointments collection
+    match /appointments/{appointmentId} {
+      allow read: if isActive();
+      allow create: if isActive() && (isAdmin() || isDoctor() || isReceptionist());
+      allow update: if isActive() && (isAdmin() || isDoctor() || isReceptionist());
+      allow delete: if isAdmin() || isDoctor();
+    }
+
+    // Medical Records (sensitive data protected by role & explicit permission)
+    match /medicalRecords/{recordId} {
+      allow read: if canViewMedical();
+      allow create: if isAdmin() || isDoctor();
+      allow update: if isAdmin() || isDoctor();
+      allow delete: if isAdmin();
+    }
+
+    // Prescriptions (sensitive medical data)
+    match /prescriptions/{prescriptionId} {
+      allow read: if canViewMedical();
+      allow create: if isAdmin() || isDoctor();
+      allow update: if isAdmin() || isDoctor();
+      allow delete: if isAdmin();
+    }
+
+    // Payments collection
+    match /payments/{paymentId} {
+      allow read: if isActive() && (isAdmin() || isReceptionist() || isDoctor());
+      allow create: if canManageFinance();
+      allow update: if isAdmin() || isReceptionist();
+      allow delete: if isAdmin();
+    }
+
+    // Expenses collection
+    match /expenses/{expenseId} {
+      allow read: if isAdmin() || isReceptionist();
+      allow create: if isAdmin() || isReceptionist();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Settings collection (clinic info, working hours, fees, etc.)
+    match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Counters collection (atomic sequential patient codes)
+    match /counters/{counterId} {
+      allow read: if isActive();
+      allow write: if isActive();
+    }
+  }
+}
