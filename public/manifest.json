@@ -2,7 +2,7 @@
   "name": "عيادتي - نظام إدارة العيادة الطبية",
   "short_name": "عيادتي",
   "description": "نظام ويب متكامل لإدارة وتسجيل العيادة الطبية والمواعيد والسجلات والروشتات والحسابات",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "dir": "rtl",
   "lang": "ar",
@@ -11,7 +11,7 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/clinic-icon.svg",
+      "src": "./clinic-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

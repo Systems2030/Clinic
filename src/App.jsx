@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { ToastProvider } from './contexts/ToastContext';
@@ -38,7 +38,7 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <ClinicDataProvider>
-            <BrowserRouter>
+            <HashRouter>
               <Routes>
                 <Route path="/login" element={<AuthPage />} />
                 <Route
@@ -62,7 +62,7 @@ export default function App() {
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-            </BrowserRouter>
+            </HashRouter>
           </ClinicDataProvider>
         </AuthProvider>
       </ToastProvider>
