@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   FileText,
@@ -12,12 +12,19 @@ import {
   User,
   Calendar,
   Eye,
+  Download,
+  MessageCircle,
+  Loader2,
 } from 'lucide-react';
 import { useClinicData } from '../contexts/ClinicDataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { COLLECTIONS, createDocument, deleteDocument } from '../firebase/services';
 import { getTodayISO, formatArabicDateShort } from '../utils/formatters';
+import {
+  downloadPrescriptionPdf,
+  sendPrescriptionViaWhatsApp,
+} from '../utils/prescriptionActions';
 import { Modal } from '../components/Modal';
 import { EmptyState, PageLoader } from '../components/UI';
 import { PrescriptionSheet } from '../components/PrescriptionSheet';
@@ -39,6 +46,10 @@ export function PrescriptionsPage() {
   const [notes, setNotes] = useState('');
   const [medications, setMedications] = useState([{ ...EMPTY_MED }]);
   const [saving, setSaving] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [sendingWa, setSendingWa] = useState(false);
+
+  const printSheetRef = useRef(null);
 
   const defaultDoctorId = useMemo(() => {
     const myId = profile?.uid || profile?.id;
@@ -62,7 +73,14 @@ export function PrescriptionsPage() {
       searchParams.delete('patientId');
       setSearchParams(searchParams, { replace: true });
     }
-  }, [searchParams, permissions.canWriteMedical, defaultDoctorId]);
+    const openId = searchParams.get('open');
+    if (openId && prescriptions.length) {
+      const found = prescriptions.find((rx) => rx.id === openId);
+      if (found) setPrintRx(found);
+      searchParams.delete('open');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, permissions.canWriteMedical, defaultDoctorId, prescriptions]);
 
   const selectedPatient = useMemo(
     () => patients.find((p) => p.id === patientId) || null,
@@ -73,6 +91,12 @@ export function PrescriptionsPage() {
     if (!doctorId) return profile || doctors[0] || null;
     return doctors.find((d) => (d.uid || d.id) === doctorId) || profile || null;
   }, [doctors, doctorId, profile]);
+
+  const resolvePatientPhone = (rx) => {
+    if (rx?.patientPhone) return rx.patientPhone;
+    const match = patients.find((p) => p.id === rx?.patientId);
+    return match?.phone || '';
+  };
 
   const filtered = useMemo(() => {
     const q = queryText.trim().toLowerCase();
@@ -109,6 +133,7 @@ export function PrescriptionsPage() {
         patientId,
         patientName: selectedPatient?.fullName || '',
         patientCode: selectedPatient?.code || '',
+        patientPhone: selectedPatient?.phone || '',
         patientAge: selectedPatient?.age || '',
         patientGender: selectedPatient?.gender || '',
         doctorId: selectedDoctor?.uid || selectedDoctor?.id || profile?.uid || '',
@@ -121,13 +146,51 @@ export function PrescriptionsPage() {
         notes: notes.trim(),
       };
       const id = await createDocument(COLLECTIONS.PRESCRIPTIONS, data);
-      toast.success('تم حفظ الروشتة الطبية بنجاح');
+      toast.success('تم حفظ الروشتة في ملف المريض بنجاح');
       setModalOpen(false);
       setPrintRx({ id, ...data });
     } catch (err) {
       toast.error(err?.message || 'تعذر حفظ الروشتة');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!printRx || !printSheetRef.current) return;
+    setExportingPdf(true);
+    try {
+      const filename = await downloadPrescriptionPdf(printSheetRef.current, printRx);
+      toast.success(`تم تحميل ملف PDF: ${filename}`);
+    } catch (err) {
+      toast.error(err?.message || 'تعذر إنشاء ملف PDF');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const handleSendWhatsApp = async () => {
+    if (!printRx) return;
+    const phone = resolvePatientPhone(printRx);
+    setSendingWa(true);
+    try {
+      const result = await sendPrescriptionViaWhatsApp({
+        element: printSheetRef.current,
+        rx: printRx,
+        phone,
+        clinicName: settings.clinicName,
+      });
+      if (result.method === 'share') {
+        toast.success('تم فتح مشاركة الروشتة (PDF)');
+      } else if (result.method === 'downloaded_no_phone') {
+        toast.info('تم تحميل PDF. لا يوجد رقم هاتف مسجل لهذا المريض');
+      } else if (result.method === 'whatsapp_and_download') {
+        toast.success('تم تحميل PDF وفتح واتساب برقم المريض — أرفق الملف واضغط إرسال');
+      }
+    } catch (err) {
+      toast.error(err?.message || 'تعذر تجهيز الإرسال عبر واتساب');
+    } finally {
+      setSendingWa(false);
     }
   };
 
@@ -154,6 +217,8 @@ export function PrescriptionsPage() {
   }
 
   if (syncLoading) return <PageLoader label="جاري تحميل الروشتات الطبية..." />;
+
+  const activePhone = printRx ? resolvePatientPhone(printRx) : '';
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -208,7 +273,7 @@ export function PrescriptionsPage() {
                       className="clinic-btn-secondary !py-1.5 !px-3 text-xs"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      <span>طباعة / PDF</span>
+                      <span>طباعة / PDF / واتساب</span>
                     </button>
                     {permissions.isAdmin && (
                       <button
@@ -254,7 +319,7 @@ export function PrescriptionsPage() {
             <EmptyState
               icon={FileText}
               title="لا توجد روشتات طبية مسجلة"
-              description="أنشئ روشتة إلكترونية احترافية مع معاينة حية مباشرة وجاهزة للطباعة أو الحفظ بصيغة PDF."
+              description="أنشئ روشتة إلكترونية احترافية مع معاينة حية مباشرة وإرسالها PDF عبر واتساب."
               action={
                 permissions.canWriteMedical && (
                   <button type="button" onClick={() => openCreateModal()} className="clinic-btn-primary">
@@ -273,7 +338,7 @@ export function PrescriptionsPage() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title="إنشاء روشتة طبية إلكترونية"
-        subtitle="اكتب البيانات والأدوية وشاهد المعاينة الاحترافية المباشرة بجانب النموذج — جاهزة للطباعة وحفظ PDF"
+        subtitle="تُحفظ تلقائياً في ملف المريض الشخصي — جاهزة للطباعة وتحميل PDF والإرسال عبر واتساب"
         size="2xl"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -337,6 +402,11 @@ export function PrescriptionsPage() {
                     <span className="rounded-lg bg-[var(--brand-primary-light)] text-[var(--brand-primary)] px-2 py-0.5">
                       {selectedPatient.code}
                     </span>
+                    {selectedPatient.phone && (
+                      <span className="rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5" dir="ltr">
+                        {selectedPatient.phone}
+                      </span>
+                    )}
                     {selectedPatient.age && (
                       <span className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] px-2 py-0.5">
                         {selectedPatient.age} سنة
@@ -451,7 +521,7 @@ export function PrescriptionsPage() {
               </button>
               <button type="submit" disabled={saving} className="clinic-btn-primary !px-6">
                 <Printer className="w-4 h-4" />
-                <span>{saving ? 'جاري الحفظ...' : 'حفظ وطباعة الروشتة'}</span>
+                <span>{saving ? 'جاري الحفظ...' : 'حفظ في ملف المريض والمعاينة'}</span>
               </button>
             </div>
           </form>
@@ -490,27 +560,52 @@ export function PrescriptionsPage() {
         </div>
       </Modal>
 
-      {/* Printable Prescription Preview Modal */}
+      {/* Printable / PDF / WhatsApp Prescription Modal */}
       {printRx && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-5 bg-black/55 backdrop-blur-[2px] overflow-y-auto">
           <div className="w-full max-w-3xl my-auto space-y-3">
-            <div className="no-print flex items-center justify-between px-5 py-3 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border-color)] shadow-lg">
-              <span className="text-sm font-extrabold text-[var(--text-primary)]">
-                معاينة وطباعة الروشتة الطبية
-              </span>
-              <div className="flex items-center gap-2">
+            <div className="no-print flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-5 py-3 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border-color)] shadow-lg">
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-[var(--text-primary)] truncate">
+                  روشتة: {printRx.patientName}
+                </p>
+                {activePhone && (
+                  <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400" dir="ltr" style={{ textAlign: 'right' }}>
+                    {activePhone}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={sendingWa}
+                  onClick={handleSendWhatsApp}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-3.5 py-2 text-xs font-extrabold shadow-sm transition-colors cursor-pointer"
+                >
+                  {sendingWa ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
+                  <span>{sendingWa ? 'جاري التجهيز...' : 'إرسال واتساب PDF'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={exportingPdf}
+                  onClick={handleDownloadPdf}
+                  className="clinic-btn-secondary !py-2 !px-3.5 text-xs"
+                >
+                  {exportingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  <span>{exportingPdf ? 'جاري التحميل...' : 'تحميل PDF'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="clinic-btn-primary !py-2 !px-4 text-xs"
+                  className="clinic-btn-primary !py-2 !px-3.5 text-xs"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>طباعة / حفظ PDF</span>
+                  <span>طباعة</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPrintRx(null)}
-                  className="clinic-btn-secondary !py-2 !px-4 text-xs"
+                  className="clinic-btn-secondary !py-2 !px-3 text-xs"
                 >
                   إغلاق
                 </button>
@@ -518,6 +613,7 @@ export function PrescriptionsPage() {
             </div>
 
             <PrescriptionSheet
+              ref={printSheetRef}
               doctorName={printRx.doctorName || ''}
               doctorSpecialty={printRx.doctorSpecialty || settings.doctorTitle || ''}
               doctorEmail={printRx.doctorEmail || ''}
