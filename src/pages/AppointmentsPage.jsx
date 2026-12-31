@@ -9,6 +9,11 @@ import {
   Filter,
   CheckCircle2,
   XCircle,
+  Users,
+  UserPlus,
+  Stethoscope,
+  Phone,
+  FileText,
 } from 'lucide-react';
 import { useClinicData } from '../contexts/ClinicDataContext';
 import { useToast } from '../contexts/ToastContext';
@@ -18,6 +23,7 @@ import {
   updateDocument,
   deleteDocument,
   checkAppointmentConflict,
+  generateNextCode,
 } from '../firebase/services';
 import {
   getTodayISO,
@@ -39,6 +45,14 @@ const EMPTY_APPT = {
   notes: '',
 };
 
+const EMPTY_NEW_PATIENT = {
+  fullName: '',
+  phone: '',
+  age: '',
+  gender: 'male',
+  chiefComplaint: '',
+};
+
 export function AppointmentsPage() {
   const { patients, appointments, doctors, syncLoading } = useClinicData();
   const toast = useToast();
@@ -50,6 +64,8 @@ export function AppointmentsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_APPT);
+  const [patientMode, setPatientMode] = useState('existing'); // existing | new
+  const [newPatient, setNewPatient] = useState(EMPTY_NEW_PATIENT);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -64,6 +80,8 @@ export function AppointmentsPage() {
 
   const openCreate = (preselectedPatientId = '') => {
     setEditing(null);
+    setPatientMode(preselectedPatientId ? 'existing' : patients.filter((p) => !p.archived).length ? 'existing' : 'new');
+    setNewPatient(EMPTY_NEW_PATIENT);
     setForm({
       ...EMPTY_APPT,
       patientId: preselectedPatientId,
@@ -75,6 +93,8 @@ export function AppointmentsPage() {
 
   const openEdit = (appt) => {
     setEditing(appt);
+    setPatientMode('existing');
+    setNewPatient(EMPTY_NEW_PATIENT);
     setForm({
       patientId: appt.patientId || '',
       doctorId: appt.doctorId || '',
@@ -115,10 +135,18 @@ export function AppointmentsPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!form.patientId) {
-      toast.error('يرجى اختيار المريض أولاً');
+    const isNewPatientInline = !editing && patientMode === 'new';
+
+    if (isNewPatientInline) {
+      if (!newPatient.fullName.trim() || !newPatient.phone.trim()) {
+        toast.error('يرجى إدخال اسم المريض الجديد ورقم الهاتف');
+        return;
+      }
+    } else if (!form.patientId) {
+      toast.error('يرجى اختيار المريض أولاً أو تسجيل مريض جديد');
       return;
     }
+
     setSaving(true);
     try {
       const hasConflict = await checkAppointmentConflict({
@@ -133,14 +161,49 @@ export function AppointmentsPage() {
         return;
       }
 
-      const patient = patients.find((p) => p.id === form.patientId);
+      let resolvedPatientId = form.patientId;
+      let resolvedPatientName = editing?.patientName || '';
+      let resolvedPatientCode = editing?.patientCode || '';
+      let resolvedPatientPhone = editing?.patientPhone || '';
+
+      if (isNewPatientInline) {
+        const code = await generateNextCode('patients', 'P-');
+        const createdId = await createDocument(COLLECTIONS.PATIENTS, {
+          fullName: newPatient.fullName.trim(),
+          phone: newPatient.phone.trim(),
+          secondaryPhone: '',
+          age: newPatient.age ? Number(newPatient.age) : null,
+          dateOfBirth: '',
+          gender: newPatient.gender || 'male',
+          address: '',
+          maritalStatus: '',
+          firstVisitDate: form.date || getTodayISO(),
+          chiefComplaint: newPatient.chiefComplaint.trim(),
+          notes: '',
+          photoUrl: '',
+          code,
+          archived: false,
+        });
+        resolvedPatientId = createdId;
+        resolvedPatientName = newPatient.fullName.trim();
+        resolvedPatientCode = code;
+        resolvedPatientPhone = newPatient.phone.trim();
+      } else {
+        const patient = patients.find((p) => p.id === form.patientId);
+        if (patient) {
+          resolvedPatientName = patient.fullName || resolvedPatientName;
+          resolvedPatientCode = patient.code || resolvedPatientCode;
+          resolvedPatientPhone = patient.phone || resolvedPatientPhone;
+        }
+      }
+
       const doctor = doctors.find((d) => (d.uid || d.id) === form.doctorId);
 
       const payload = {
-        patientId: form.patientId,
-        patientName: patient?.fullName || editing?.patientName || '',
-        patientCode: patient?.code || editing?.patientCode || '',
-        patientPhone: patient?.phone || editing?.patientPhone || '',
+        patientId: resolvedPatientId,
+        patientName: resolvedPatientName,
+        patientCode: resolvedPatientCode,
+        patientPhone: resolvedPatientPhone,
         doctorId: form.doctorId,
         doctorName: doctor?.displayName || editing?.doctorName || 'الطبيب',
         date: form.date,
@@ -155,7 +218,11 @@ export function AppointmentsPage() {
         toast.success('تم تعديل الموعد بنجاح');
       } else {
         await createDocument(COLLECTIONS.APPOINTMENTS, payload);
-        toast.success('تم حجز الموعد بنجاح');
+        toast.success(
+          isNewPatientInline
+            ? `تم تسجيل المريض (${resolvedPatientCode}) وحجز الموعد بنجاح`
+            : 'تم حجز الموعد بنجاح'
+        );
       }
       setModalOpen(false);
     } catch (err) {
@@ -351,104 +418,285 @@ export function AppointmentsPage() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? 'تعديل الموعد' : 'حجز موعد جديد'}
-        subtitle="يتم التحقق تلقائياً من عدم تعارض المواعيد وفق جدول الطبيب"
+        subtitle="اختر مريضاً مسجلاً أو سجّل مريضاً جديداً مباشرة — مع التحقق التلقائي من عدم تعارض المواعيد"
+        size="lg"
       >
-        <form onSubmit={handleSave} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="sm:col-span-2">
-              <label className="clinic-label">المريض *</label>
-              <select
-                required
-                value={form.patientId}
-                onChange={(e) => setForm({ ...form, patientId: e.target.value })}
-                className="clinic-input"
-              >
-                <option value="">اختر المريض من قاعدة البيانات...</option>
-                {patients
-                  .filter((p) => !p.archived)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.code} — {p.fullName} ({p.phone})
+        <form onSubmit={handleSave} className="space-y-5">
+          {/* Section 1: Patient Info */}
+          <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)]/70 p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-xl bg-[var(--brand-primary-light)] text-[var(--brand-primary)] flex items-center justify-center shrink-0">
+                  {patientMode === 'new' && !editing ? <UserPlus className="w-4 h-4" /> : <Users className="w-4 h-4" />}
+                </span>
+                <div>
+                  <h3 className="text-sm font-extrabold text-[var(--text-primary)]">بيانات المريض</h3>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    {editing
+                      ? 'المريض المرتبط بهذا الموعد'
+                      : patientMode === 'new'
+                      ? 'سيُنشأ له ملف تلقائياً بكود فريد داخل سجل المرضى'
+                      : 'اختر المريض من قاعدة البيانات'}
+                  </p>
+                </div>
+              </div>
+
+              {!editing && (
+                <div className="inline-flex rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] p-1 shrink-0 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setPatientMode('existing')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      patientMode === 'existing'
+                        ? 'bg-[var(--brand-primary)] text-white shadow-sm'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>مريض مسجل</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPatientMode('new')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      patientMode === 'new'
+                        ? 'bg-[var(--brand-primary)] text-white shadow-sm'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>مريض جديد</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {editing || patientMode === 'existing' ? (
+              <div>
+                <label className="clinic-label">اختر المريض *</label>
+                <select
+                  required
+                  value={form.patientId}
+                  onChange={(e) => setForm({ ...form, patientId: e.target.value })}
+                  className="clinic-input bg-[var(--bg-surface)]"
+                >
+                  <option value="">اختر المريض من قاعدة البيانات...</option>
+                  {patients
+                    .filter((p) => !p.archived)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code} — {p.fullName} ({p.phone})
+                      </option>
+                    ))}
+                </select>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                <div>
+                  <label className="clinic-label">الاسم بالكامل *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newPatient.fullName}
+                    onChange={(e) => setNewPatient({ ...newPatient, fullName: e.target.value })}
+                    placeholder="مثال: أحمد محمود علي"
+                    className="clinic-input bg-[var(--bg-surface)]"
+                  />
+                </div>
+                <div>
+                  <label className="clinic-label flex items-center gap-1">
+                    <Phone className="w-3.5 h-3.5 text-[var(--brand-primary)]" />
+                    <span>رقم الهاتف *</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    dir="ltr"
+                    value={newPatient.phone}
+                    onChange={(e) => setNewPatient({ ...newPatient, phone: e.target.value })}
+                    placeholder="01xxxxxxxxx"
+                    className="clinic-input bg-[var(--bg-surface)] text-right"
+                  />
+                </div>
+                <div>
+                  <label className="clinic-label">العمر (اختياري)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="130"
+                    value={newPatient.age}
+                    onChange={(e) => setNewPatient({ ...newPatient, age: e.target.value })}
+                    placeholder="مثال: 35"
+                    className="clinic-input bg-[var(--bg-surface)]"
+                  />
+                </div>
+                <div>
+                  <label className="clinic-label">النوع</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { value: 'male', label: 'ذكر' },
+                      { value: 'female', label: 'أنثى' },
+                    ].map((g) => (
+                      <button
+                        key={g.value}
+                        type="button"
+                        onClick={() => setNewPatient({ ...newPatient, gender: g.value })}
+                        className={`py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                          newPatient.gender === g.value
+                            ? 'bg-[var(--brand-primary-light)] border-[var(--brand-primary)] text-[var(--brand-primary)]'
+                            : 'bg-[var(--bg-surface)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {g.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="clinic-label">الشكوى الرئيسية / تفاصيل إضافية (اختياري)</label>
+                  <input
+                    type="text"
+                    value={newPatient.chiefComplaint}
+                    onChange={(e) => setNewPatient({ ...newPatient, chiefComplaint: e.target.value })}
+                    placeholder="سبب الزيارة أو ملاحظة أولية عن المريض..."
+                    className="clinic-input bg-[var(--bg-surface)]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: Doctor & Schedule */}
+          <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)]/70 p-4 space-y-4">
+            <div className="flex items-center gap-2">
+              <span className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-sky-900/30 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+                <CalendarDays className="w-4 h-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-extrabold text-[var(--text-primary)]">تفاصيل الطبيب والموعد</h3>
+                <p className="text-[11px] text-[var(--text-secondary)]">حدد الطبيب والتاريخ والوقت ونوع الزيارة</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className="clinic-label flex items-center gap-1">
+                  <Stethoscope className="w-3.5 h-3.5 text-[var(--brand-primary)]" />
+                  <span>الطبيب</span>
+                </label>
+                <select
+                  value={form.doctorId}
+                  onChange={(e) => setForm({ ...form, doctorId: e.target.value })}
+                  className="clinic-input bg-[var(--bg-surface)]"
+                >
+                  {doctors.map((d) => (
+                    <option key={d.uid || d.id} value={d.uid || d.id}>
+                      {d.displayName} {d.specialty ? `(${d.specialty})` : ''}
                     </option>
                   ))}
-              </select>
+                </select>
+              </div>
+              <div>
+                <label className="clinic-label">التاريخ *</label>
+                <input
+                  type="date"
+                  required
+                  value={form.date}
+                  onChange={(e) => setForm({ ...form, date: e.target.value })}
+                  className="clinic-input bg-[var(--bg-surface)]"
+                />
+              </div>
+              <div>
+                <label className="clinic-label flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-[var(--brand-primary)]" />
+                  <span>الوقت *</span>
+                </label>
+                <input
+                  type="time"
+                  required
+                  value={form.time}
+                  onChange={(e) => setForm({ ...form, time: e.target.value })}
+                  className="clinic-input bg-[var(--bg-surface)]"
+                />
+              </div>
             </div>
-            <div>
-              <label className="clinic-label">الطبيب</label>
-              <select
-                value={form.doctorId}
-                onChange={(e) => setForm({ ...form, doctorId: e.target.value })}
-                className="clinic-input"
-              >
-                {doctors.map((d) => (
-                  <option key={d.uid || d.id} value={d.uid || d.id}>
-                    {d.displayName} {d.specialty ? `(${d.specialty})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+
             <div>
               <label className="clinic-label">نوع الزيارة</label>
-              <select
-                value={form.visitType}
-                onChange={(e) => setForm({ ...form, visitType: e.target.value })}
-                className="clinic-input"
-              >
+              <div className="flex flex-wrap gap-2">
                 {VISIT_TYPES.map((vt) => (
-                  <option key={vt} value={vt}>{vt}</option>
+                  <button
+                    key={vt}
+                    type="button"
+                    onClick={() => setForm({ ...form, visitType: vt })}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      form.visitType === vt
+                        ? 'bg-[var(--brand-primary)] text-white border-[var(--brand-primary)] shadow-sm'
+                        : 'bg-[var(--bg-surface)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {vt}
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
+          </div>
+
+          {/* Section 3: Status & Notes */}
+          <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)]/70 p-4 space-y-3.5">
+            <div className="flex items-center gap-2">
+              <span className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <FileText className="w-4 h-4" />
+              </span>
+              <h3 className="text-sm font-extrabold text-[var(--text-primary)]">حالة الحجز وملاحظات إضافية</h3>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(APPOINTMENT_STATUS).map(([key, st]) => {
+                const active = form.status === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setForm({ ...form, status: key })}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                      active
+                        ? `${st.color} border-current ring-2 ring-offset-1 ring-[var(--brand-primary)]/30 dark:ring-offset-[#112126]`
+                        : 'bg-[var(--bg-surface)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div>
-              <label className="clinic-label">التاريخ *</label>
-              <input
-                type="date"
-                required
-                value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
-                className="clinic-input"
-              />
-            </div>
-            <div>
-              <label className="clinic-label">الوقت *</label>
-              <input
-                type="time"
-                required
-                value={form.time}
-                onChange={(e) => setForm({ ...form, time: e.target.value })}
-                className="clinic-input"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="clinic-label">حالة الحجز</label>
-              <select
-                value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value })}
-                className="clinic-input"
-              >
-                {Object.entries(APPOINTMENT_STATUS).map(([key, st]) => (
-                  <option key={key} value={key}>{st.label}</option>
-                ))}
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="clinic-label">ملاحظات الحجز</label>
               <textarea
                 rows="2"
                 value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                placeholder="ملاحظات إضافية..."
-                className="clinic-input"
+                placeholder="ملاحظات الحجز (اختياري)..."
+                className="clinic-input bg-[var(--bg-surface)]"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border-color)]">
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[var(--border-color)]">
             <button type="button" onClick={() => setModalOpen(false)} className="clinic-btn-secondary">
               إلغاء
             </button>
-            <button type="submit" disabled={saving} className="clinic-btn-primary">
-              {saving ? 'جاري التحقق والحفظ...' : editing ? 'حفظ التعديلات' : 'تأكيد الحجز'}
+            <button type="submit" disabled={saving} className="clinic-btn-primary !px-6">
+              {!editing && patientMode === 'new' ? <UserPlus className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+              <span>
+                {saving
+                  ? 'جاري التحقق والحفظ...'
+                  : editing
+                  ? 'حفظ التعديلات'
+                  : patientMode === 'new'
+                  ? 'تسجيل المريض وتأكيد الحجز'
+                  : 'تأكيد الحجز'}
+              </span>
             </button>
           </div>
         </form>
