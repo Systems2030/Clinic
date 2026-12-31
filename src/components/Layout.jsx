@@ -166,32 +166,46 @@ export function Layout() {
         }`}
       >
         {/* Profile / Clinic Header */}
-        <div className="px-4 py-4 border-b border-[var(--border-color)] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
-            {settings.logoUrl ? (
-              <img
-                src={settings.logoUrl}
-                alt={settings.clinicName}
-                className="w-11 h-11 rounded-2xl object-cover border border-[var(--border-color)] shrink-0"
+        <div className="px-4 py-5 border-b border-[var(--border-color)] bg-gradient-to-l from-[var(--brand-primary-light)]/60 via-transparent to-transparent flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/settings')}
+            title="تغيير صورة أو شعار العيادة من الإعدادات"
+            className="group flex items-center gap-3.5 min-w-0 text-right cursor-pointer"
+          >
+            <div className="relative shrink-0">
+              {/* Soft Ambient Glow Ring */}
+              <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-[#0f7f89]/40 via-[#14a6a6]/30 to-[#2dd4bf]/40 blur-sm opacity-70 group-hover:opacity-100 transition-opacity duration-300" />
+              {settings.logoUrl ? (
+                <img
+                  src={settings.logoUrl}
+                  alt={settings.clinicName}
+                  className="relative w-14 h-14 rounded-2xl object-cover ring-2 ring-white dark:ring-[#112126] shadow-md group-hover:scale-105 transition-transform duration-300"
+                />
+              ) : (
+                <div className="relative w-14 h-14 rounded-2xl bg-gradient-to-br from-[#0a545c] via-[#0f7f89] to-[#1ab5b5] text-white flex items-center justify-center ring-2 ring-white dark:ring-[#112126] shadow-lg shadow-teal-700/25 group-hover:scale-105 transition-transform duration-300 overflow-hidden">
+                  <span className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/15 to-white/30 pointer-events-none" />
+                  <Stethoscope className="w-7 h-7 relative z-10 drop-shadow-sm" />
+                </div>
+              )}
+              <span
+                className="absolute -bottom-0.5 -left-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#0e1c20] shadow-sm"
+                title="متصل"
               />
-            ) : (
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#0a545c] to-[#15989e] text-white font-extrabold text-sm flex items-center justify-center shadow-sm shrink-0">
-                {initials}
-              </div>
-            )}
+            </div>
             <div className="min-w-0">
-              <p className="text-sm font-extrabold text-[var(--text-primary)] truncate">
+              <p className="text-[15px] font-extrabold text-[var(--text-primary)] truncate leading-tight group-hover:text-[var(--brand-primary)] transition-colors">
                 {profile?.displayName || settings.clinicName}
               </p>
-              <p className="text-[11px] font-semibold text-[var(--text-secondary)] truncate">
+              <p className="text-[11px] font-bold text-[var(--text-secondary)] truncate mt-1">
                 {settings.clinicName || 'نظام إدارة العيادة'}
               </p>
             </div>
-          </div>
+          </button>
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+            className="lg:hidden p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
