@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Download, Upload, Database, Trash2, Stethoscope, Image as ImageIcon } from 'lucide-react';
+import { updateProfile } from 'firebase/auth';
+import { Settings, Save, Download, Upload, Database, Trash2, Stethoscope, Image as ImageIcon, User } from 'lucide-react';
 import { useClinicData } from '../contexts/ClinicDataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import {
   COLLECTIONS,
   setDocument,
+  updateDocument,
   uploadFile,
   exportFullBackup,
 } from '../firebase/services';
@@ -42,10 +44,11 @@ function compressImageToDataUrl(file, maxSize = 400, quality = 0.85) {
 
 export function SettingsPage() {
   const { settings } = useClinicData();
-  const { permissions } = useAuth();
+  const { user, profile, permissions } = useAuth();
   const toast = useToast();
 
   const [form, setForm] = useState(settings);
+  const [displayName, setDisplayName] = useState(profile?.displayName || '');
   const [logoFile, setLogoFile] = useState(null);
   const [logoPreview, setLogoPreview] = useState('');
   const [saving, setSaving] = useState(false);
@@ -57,6 +60,10 @@ export function SettingsPage() {
       setLogoPreview(settings.logoUrl || '');
     }
   }, [settings]);
+
+  useEffect(() => {
+    setDisplayName(profile?.displayName || '');
+  }, [profile?.displayName]);
 
   const handleSelectLogo = async (e) => {
     const file = e.target.files?.[0];
@@ -82,34 +89,52 @@ export function SettingsPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!permissions.isAdmin) {
-      toast.error('تعديل إعدادات العيادة متاح لمدير النظام فقط');
+    const trimmedName = displayName.trim();
+    if (!trimmedName) {
+      toast.error('يرجى إدخال الاسم المعروض');
       return;
     }
+
     setSaving(true);
     try {
-      let logoUrl = form.logoUrl || '';
-      if (logoFile) {
-        try {
-          logoUrl = await uploadFile(logoFile, 'clinic');
-        } catch {
-          // Graceful fallback if Firebase Storage is not enabled/configured on plan
-          logoUrl = logoPreview || (await compressImageToDataUrl(logoFile, 320, 0.8));
+      // Update personal displayName in Firestore users/{uid} & Firebase Auth
+      const uid = user?.uid || profile?.uid;
+      if (uid && trimmedName !== (profile?.displayName || '')) {
+        await updateDocument(COLLECTIONS.USERS, uid, { displayName: trimmedName });
+        if (user) {
+          try {
+            await updateProfile(user, { displayName: trimmedName });
+          } catch {
+            // non-fatal if auth profile update fails
+          }
         }
-      } else if (!logoPreview) {
-        logoUrl = '';
       }
 
-      await setDocument(COLLECTIONS.SETTINGS, 'clinic', {
-        ...form,
-        defaultFee: Number(form.defaultFee || 0),
-        followupFee: Number(form.followupFee || 0),
-        consultationFee: Number(form.consultationFee || 0),
-        slotDuration: Number(form.slotDuration || 30),
-        logoUrl,
-      });
-      setLogoFile(null);
-      toast.success('تم حفظ إعدادات العيادة والصورة بنجاح');
+      if (permissions.isAdmin) {
+        let logoUrl = form.logoUrl || '';
+        if (logoFile) {
+          try {
+            logoUrl = await uploadFile(logoFile, 'clinic');
+          } catch {
+            // Graceful fallback if Firebase Storage is not enabled/configured on plan
+            logoUrl = logoPreview || (await compressImageToDataUrl(logoFile, 320, 0.8));
+          }
+        } else if (!logoPreview) {
+          logoUrl = '';
+        }
+
+        await setDocument(COLLECTIONS.SETTINGS, 'clinic', {
+          ...form,
+          defaultFee: Number(form.defaultFee || 0),
+          followupFee: Number(form.followupFee || 0),
+          consultationFee: Number(form.consultationFee || 0),
+          slotDuration: Number(form.slotDuration || 30),
+          logoUrl,
+        });
+        setLogoFile(null);
+      }
+
+      toast.success('تم حفظ الإعدادات والاسم بنجاح');
     } catch (err) {
       toast.error(err?.message || 'تعذر حفظ الإعدادات');
     } finally {
@@ -199,6 +224,23 @@ export function SettingsPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2">
+            <label className="clinic-label flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-[var(--brand-primary)]" />
+              <span>الاسم المعروض (اسم الطبيب / المستخدم)</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="مثال: د. رضا الخشن"
+              className="clinic-input"
+            />
+            <p className="text-[11px] text-[var(--text-muted)] mt-1">
+              يظهر هذا الاسم في أعلى القائمة الجانبية ورسالة الترحيب بالصفحة الرئيسية والروشتات.
+            </p>
+          </div>
           <div>
             <label className="clinic-label">اسم العيادة</label>
             <input
@@ -284,14 +326,12 @@ export function SettingsPage() {
           </div>
         </div>
 
-        {permissions.isAdmin && (
-          <div className="flex justify-end pt-3 border-t border-[var(--border-color)]">
-            <button type="submit" disabled={saving} className="clinic-btn-primary">
-              <Save className="w-4 h-4" />
-              <span>{saving ? 'جاري الحفظ...' : 'حفظ الإعدادات'}</span>
-            </button>
-          </div>
-        )}
+        <div className="flex justify-end pt-3 border-t border-[var(--border-color)]">
+          <button type="submit" disabled={saving} className="clinic-btn-primary">
+            <Save className="w-4 h-4" />
+            <span>{saving ? 'جاري الحفظ...' : 'حفظ الإعدادات'}</span>
+          </button>
+        </div>
       </form>
 
       {/* Backup Card */}
