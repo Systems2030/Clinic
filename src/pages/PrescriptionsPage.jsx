@@ -349,7 +349,7 @@ export function PrescriptionsPage() {
 
       {/* Printable Prescription Preview Modal */}
       {printRx && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
           <div className="w-full max-w-2xl bg-white text-slate-900 rounded-2xl shadow-2xl overflow-hidden print-sheet">
             <div className="no-print flex items-center justify-between px-5 py-3 bg-slate-100 border-b">
               <span className="text-sm font-bold">معاينة الروشتة الطبية</span>

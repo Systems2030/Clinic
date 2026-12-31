@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export function Modal({ open, onClose, title, subtitle, size = 'lg', children }) {
@@ -24,16 +25,16 @@ export function Modal({ open, onClose, title, subtitle, size = 'lg', children })
     xl: 'max-w-5xl',
   }[size] || 'max-w-3xl';
 
-  return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
+  return createPortal(
+    <div className="no-print fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6">
       <div
-        className="absolute inset-0 bg-[#07262b]/50 backdrop-blur-[3px]"
+        className="absolute inset-0 bg-[#07262b]/55 backdrop-blur-[3px]"
         onClick={onClose}
       />
       <div
-        className={`relative z-10 w-full ${sizeClass} max-h-[90vh] flex flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl animate-fade-in`}
+        className={`relative z-10 w-full ${sizeClass} max-h-[88vh] flex flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-2xl animate-fade-in`}
       >
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[var(--border-color)]">
+        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[var(--border-color)] shrink-0">
           <div>
             <h2 className="text-lg font-extrabold text-[var(--text-primary)]">{title}</h2>
             {subtitle && (
@@ -43,7 +44,7 @@ export function Modal({ open, onClose, title, subtitle, size = 'lg', children })
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors"
+            className="w-8 h-8 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors shrink-0"
             aria-label="إغلاق"
           >
             <X className="w-5 h-5" />
@@ -51,6 +52,7 @@ export function Modal({ open, onClose, title, subtitle, size = 'lg', children })
         </div>
         <div className="overflow-y-auto p-5 flex-1">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
